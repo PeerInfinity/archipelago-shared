@@ -162,10 +162,10 @@ function collectStartRegions(rulesDoc, playerId) {
     const startInfo = rulesDoc.start_regions?.[playerId];
     if (!startInfo) return [];
     if (Array.isArray(startInfo)) return startInfo.slice();
-    const out = [];
-    if (Array.isArray(startInfo.default)) out.push(...startInfo.default);
-    if (Array.isArray(startInfo.available)) out.push(...startInfo.available);
-    return Array.from(new Set(out));
+    // ⛓ sdc-tidy-4 item 5 — `.default` only, as the reachability engine reads it. `.available` is the exporter's
+    // `can_start_at` list (objects `{name, type, …}`, not names): regions that COULD be chosen as a start, not
+    // starts. Counting them would seed reachability past their entry rules.
+    return Array.isArray(startInfo.default) ? Array.from(new Set(startInfo.default)) : [];
 }
 
 /**

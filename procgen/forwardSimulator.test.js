@@ -554,3 +554,32 @@ function collectIntegerSpheres(entries) {
 function setToSortedArray(set) {
     return [...set].sort((a, b) => a.localeCompare(b));
 }
+
+// ⛓ sdc-tidy-4 item 5 — `.default` only, as the reachability engine reads it. `.available` is the exporter's
+// `can_start_at` list (objects `{name, type, dungeon}`): candidate starts, never reachable for free.
+describe('start_regions.available is not a start (sdc-tidy-4 item 5)', () => {
+    const doc = (available, playerId = '1') => ({
+        regions: {
+            [playerId]: {
+                Menu: { name: 'Menu', exits: [{ name: 'Gate', connected_region: 'Vault', access_rule: { rule: 'Has', args: { item_name: 'Key' } } }], locations: [] },
+                Vault: { name: 'Vault', exits: [], locations: [] },
+            },
+        },
+        start_regions: { [playerId]: { default: ['Menu'], available } },
+    });
+    it('the exporter\'s object-shaped .available is not counted', () => {
+        const model = buildAccessibilityModel(doc([{ name: 'Vault', type: 'Region', dungeon: null }]));
+        expect(model.startRegions).toEqual(['Menu']);
+        expect(computeReachableRegions(model, new Set())).toEqual(new Set(['Menu']));
+    });
+    it('a name-shaped .available does not open the gated region either', () => {
+        const model = buildAccessibilityModel(doc(['Vault']));
+        expect(model.startRegions).toEqual(['Menu']);
+        expect(computeReachableRegions(model, new Set())).toEqual(new Set(['Menu']));
+        expect(computeReachableRegions(model, new Set(['Key']))).toEqual(new Set(['Menu', 'Vault']));
+    });
+    it('slot 2: its own default only', () => {
+        const model = buildAccessibilityModel(doc(['Vault'], '2'), '2');
+        expect(model.startRegions).toEqual(['Menu']);
+    });
+});
