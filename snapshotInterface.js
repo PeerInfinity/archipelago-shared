@@ -42,10 +42,12 @@
  *   Processing:
  *     ├─> Detects game from staticData.game_name or snapshot.game
  *     ├─> Gets helper functions from gameLogicRegistry.getGameLogic(gameName)
- *     │     └─> Returns: { logicModule, helperFunctions } for detected game
+ *     │     └─> Returns: { logicModule, helperFunctions } (Generic for every
+ *     │         game since the per-game modules were removed 2026-11-29)
  *     ├─> Creates interface object with methods:
  *     │     ├─> executeHelper(name, ...args):
- *     │     │     └─> helperFunctions[name](snapshot, staticData, ...args)
+ *     │     │     └─> the rules.json helpers[player][name] body first; else
+ *     │     │         helperFunctions[name](snapshot, staticData, ...args)
  *     │     ├─> hasItem(itemName):
  *     │     │     └─> Delegates to game-specific has() helper
  *     │     ├─> countItem(itemName):
@@ -102,7 +104,8 @@
  *     │     └─> SAME game logic as worker thread!
  *     ├─> Creates interface object with methods:
  *     │     ├─> executeHelper(name, ...args):
- *     │     │     └─> helperFunctions[name](snapshot, staticData, ...args)
+ *     │     │     └─> the rules.json helpers[player][name] body first; else
+ *     │     │         helperFunctions[name](snapshot, staticData, ...args)
  *     │     │           └─> Uses CACHED data, not live StateManager
  *     │     ├─> hasItem(itemName):
  *     │     │     └─> Delegates to game-specific has() helper

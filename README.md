@@ -14,7 +14,7 @@ Utilities here are deliberately small, dependency-free where possible, and desig
 - `sharedLogger.js`, `loggerService.js` — logging that works in both host and iframe contexts
 - `adapterClient.js`, `communicationProtocol.js` — host↔iframe postMessage protocol
 - `procgen/` — procedural generation primitives shared between substrates
-- `gameLogic/` — per-game helper functions; `gameLogicRegistry.js` is the registry of game-specific logic
+- `gameLogic/` — the generic helper functions (`generic/`) and `gameLogicRegistry.js`, which now registers Generic only: game-specific helpers travel as JSON definitions in rules.json `helpers` (the 12 per-game JS modules were removed 2026-11-29)
 
 ## History
 

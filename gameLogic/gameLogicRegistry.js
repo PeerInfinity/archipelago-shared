@@ -42,11 +42,10 @@
  *
  *   Processing:
  *     ├─> Lookup in GAME_REGISTRY['A Link to the Past']
- *     │     └─> Found: {
- *     │           logicModule: alttpStateModule,
- *     │           helperFunctions: alttpLogic.helperFunctions,
- *     │           worldClasses: ['ALTTPWorld'],
- *     │           aliases: ['A Link to the Past', 'ALTTP']
+ *     │     └─> Not registered (no game has a JS module), so the
+ *     │         Generic entry is used: {
+ *     │           logicModule: genericLogic.genericStateModule,
+ *     │           helperFunctions: genericLogic.helperFunctions
  *     │         }
  *     ├─> Return logic configuration
  *     │
@@ -91,7 +90,7 @@
  *     └─> gameName: 'A Link to the Past'
  *
  *   Processing:
- *     ├─> Lookup in GAME_REGISTRY['A Link to the Past']
+ *     ├─> Lookup in GAME_REGISTRY['A Link to the Past'] → Generic fallback
  *     │     └─> SAME registry as worker thread!
  *     ├─> Return logic configuration
  *     │
@@ -102,10 +101,10 @@
  * snapshotInterface.js:
  *   Processing:
  *     ├─> Creates interface with executeHelper() method
- *     │     └─> executeHelper(name, ...args) {
- *     │           const selectedHelpers = getHelperFunctions(gameName);
- *     │           return selectedHelpers[name](snapshot, staticData, ...args);
- *     │         }
+ *     │     └─> executeHelper(name, ...args): evaluates the rules.json
+ *     │         helpers[player][name] body first; only when there is no
+ *     │         body (or it gives undefined) does it call
+ *     │         selectedHelpers[name](snapshot, staticData, ...args)
  *     ├─> Returns SnapshotInterface
  *     │
  *   Output: Interface ready for rule evaluation
@@ -157,28 +156,18 @@
  *     4. Fallback to 'Generic'
  *
  * detectGameFromWorldClass(worldClass):
- *   Input: 'ALTTPWorld' (from Archipelago data)
+ *   Input: a world class name from Archipelago data, e.g. 'ALTTPWorld'
  *   Processing:
- *     ├─> Lookup in WORLD_CLASS_MAPPING['ALTTPWorld']
- *     │     └─> Returns 'A Link to the Past'
+ *     ├─> Lookup in WORLD_CLASS_MAPPING[worldClass] (empty while only
+ *     │     Generic is registered)
  *     ├─> If not found, check aliases for partial matches
  *     │
  *   Output: Detected game name or 'Generic'
  *
  * **GAMES WITH CUSTOM LOGIC**:
- * - Bomb Rush Cyberfunk
- * - Jak and Daxter: The Precursor Legacy
- * - Lingo
- * - Pokemon Red and Blue
- * - Pokemon Emerald
- * - Secret of Evermore
- * - SMZ3
- * - Starcraft 2
- * - Stardew Valley
- * - Super Metroid
- * - Yacht Dice
- * - Yu-Gi-Oh! 2006
- * - Generic (fallback for all other games)
+ * None. Generic is the only registered entry, and it serves every game.
+ * Game-specific helpers travel as JSON definitions in rules.json `helpers`.
+ * The 12 per-game JS modules were removed 2026-11-29 (js-helpers-removal).
  *
  * **HELPER FUNCTION SIGNATURE**:
  * All helper functions follow the standardized signature:
@@ -210,102 +199,23 @@
  * @see ruleEngine.js - Calls helpers returned by this registry
  */
 
-// Game logic modules - only games with custom JavaScript helpers are imported
+// Only the generic module is registered. Every game runs on it, plus the JSON
+// helper definitions its rules.json carries (snapshotInterface.js executeHelper
+// evaluates a definition's body first, and falls back to these helpers for
+// has/count and the other generic names).
+// The per-game JS modules (BRC, Jak and Daxter, Lingo, Pokemon R/B, Pokemon
+// Emerald, SoE, SMZ3, SC2, Super Metroid, Stardew Valley, Yacht Dice,
+// Yu-Gi-Oh! 2006) were removed on 2026-11-29 together with those games'
+// presets and exporters (js-helpers-removal).
 import * as genericLogic from './generic/genericLogic.js';
-import { helperFunctions as bombRushCyberfunkHelperFunctions } from './bomb_rush_cyberfunk/bomb_rush_cyberfunkLogic.js';
-import * as jakanddaxterLogic from './jakanddaxter/jakanddaxterLogic.js';
-import { helperFunctions as lingoHelperFunctions } from './lingo/lingoLogic.js';
-import * as pokemon_rbLogic from './pokemon_rb/pokemon_rbLogic.js';
-import * as pokemon_emeraldLogic from './pokemon_emerald/pokemon_emeraldLogic.js';
-import * as soeLogic from './soe/soeLogic.js';
-import * as smz3Logic from './smz3/smz3Logic.js';
-import * as sc2Logic from './sc2/sc2Logic.js';
-import { helperFunctions as smHelperFunctions, smStateModule } from './sm/smLogic.js';
-import * as stardewValleyLogic from './stardew_valley/stardew_valleyLogic.js';
-import * as yachtdiceLogic from './yachtdice/yachtdiceLogic.js';
-import * as yugioh06Logic from './yugioh06/yugioh06Logic.js';
 
 /**
- * Registry of games with custom JavaScript logic modules.
- * Games without custom helpers use the generic fallback automatically.
+ * Registry of game logic modules. Only Generic is registered; unknown games
+ * fall back to it. A future per-game entry takes the shape shown in the
+ * header (logicModule, helperFunctions, worldClasses, aliases, and the
+ * optional helperPrefixes / helpersWithOptionalArgs / wrapState / constants).
  */
 const GAME_REGISTRY = {
-  'Bomb Rush Cyberfunk': {
-    logicModule: genericLogic.genericStateModule,
-    helperFunctions: bombRushCyberfunkHelperFunctions,
-    worldClasses: ['BombRushCyberfunkWorld'],
-    aliases: ['Bomb Rush Cyberfunk', 'BRC']
-  },
-  'Jak and Daxter: The Precursor Legacy': {
-    logicModule: genericLogic.genericStateModule,
-    helperFunctions: jakanddaxterLogic.helperFunctions,
-    worldClasses: ['JakAndDaxterWorld'],
-    aliases: ['Jak and Daxter: The Precursor Legacy', 'Jak and Daxter']
-  },
-  'Pokemon Red and Blue': {
-    logicModule: pokemon_rbLogic.pokemon_rbStateModule,
-    helperFunctions: pokemon_rbLogic.helperFunctions,
-    worldClasses: ['PokemonRedBlueWorld'],
-    aliases: ['Pokemon Red and Blue', 'Pokemon RB', 'pokemon_rb']
-  },
-  'Pokemon Emerald': {
-    logicModule: pokemon_emeraldLogic.pokemon_emeraldStateModule,
-    helperFunctions: pokemon_emeraldLogic.helperFunctions,
-    worldClasses: ['PokemonEmeraldWorld'],
-    aliases: ['Pokemon Emerald', 'pokemon_emerald']
-  },
-  'Lingo': {
-    logicModule: genericLogic.genericStateModule,
-    helperFunctions: lingoHelperFunctions,
-    worldClasses: ['LingoWorld'],
-    aliases: ['Lingo']
-  },
-  'Starcraft 2': {
-    logicModule: genericLogic.genericStateModule,
-    helperFunctions: sc2Logic.helperFunctions,
-    helperPrefixes: sc2Logic.helperPrefixes,
-    helpersWithOptionalArgs: sc2Logic.helpersWithOptionalArgs,
-    wrapState: sc2Logic.wrapState,
-    worldClasses: ['SC2World'],
-    aliases: ['Starcraft 2', 'SC2', 'StarCraft 2', 'StarCraft II']
-  },
-  'Secret of Evermore': {
-    logicModule: genericLogic.genericStateModule,
-    helperFunctions: soeLogic.helperFunctions,
-    worldClasses: ['SoEWorld'],
-    aliases: ['Secret of Evermore', 'SOE', 'soe']
-  },
-  'Stardew Valley': {
-    logicModule: stardewValleyLogic.stardewValleyStateModule,
-    helperFunctions: stardewValleyLogic.helperFunctions,
-    worldClasses: ['StardewValleyWorld'],
-    aliases: ['Stardew Valley', 'SDV', 'stardew_valley']
-  },
-  'SMZ3': {
-    logicModule: genericLogic.genericStateModule,
-    helperFunctions: smz3Logic,
-    worldClasses: ['SMZ3World'],
-    aliases: ['SMZ3', 'Super Metroid and A Link to the Past Combo Randomizer']
-  },
-  'Super Metroid': {
-    logicModule: smStateModule, // Using SM-specific state module with smbm support
-    helperFunctions: smHelperFunctions,
-    worldClasses: ['SMWorld'],
-    aliases: ['Super Metroid', 'SM']
-  },
-  'Yacht Dice': {
-    logicModule: yachtdiceLogic.yachtdiceStateModule,
-    helperFunctions: yachtdiceLogic.helperFunctions,
-    worldClasses: ['YachtDiceWorld'],
-    aliases: ['Yacht Dice', 'yacht_dice']
-  },
-  'Yu-Gi-Oh! 2006': {
-    logicModule: genericLogic.genericStateModule, // Using generic state module
-    helperFunctions: yugioh06Logic.helperFunctions,
-    worldClasses: ['Yugioh06World'],
-    aliases: ['Yu-Gi-Oh! 2006', 'yugioh06']
-  },
-  // Add more games here as they're implemented
   'Generic': {
     logicModule: genericLogic.genericStateModule,
     helperFunctions: genericLogic.helperFunctions,
