@@ -291,6 +291,12 @@ export function generateLoopPath(world, opts, rng) {
  *   procgen pipeline to keep hazards off entrance / exit tiles
  *   (visually awkward + would obscure the spawn point). Seeds the
  *   reserved set before any placement attempt.
+ * @param {(hazard:object, placed:Array)=>boolean} [opts.accept] - a last
+ *   test on each generated path, given the hazards already placed: false
+ *   drops the path (its tiles stay free) and counts as a failed attempt
+ *   toward `maxConsecutiveFails`. Absent: every generated path is kept (the
+ *   loop and its rng draws are unchanged). The maze's neutral law
+ *   (content sets HAZ-1) is one.
  * @param {{next:()=>number}} rng
  * @returns {{ hazards: Array, stopReason: string }}
  */
@@ -320,7 +326,7 @@ export function generateHazards(world, opts, rng) {
                 wallOverlapAllowed: opts.wallOverlapAllowed,
                 reservedTiles: reserved,
             }, rng);
-        if (!result) {
+        if (!result || (opts.accept && !opts.accept(result, hazards))) {
             consecutiveFails++;
             continue;
         }

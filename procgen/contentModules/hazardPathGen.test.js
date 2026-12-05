@@ -457,3 +457,79 @@ describe('_internal.isHazardTile', () => {
         }, null)).toBe(false);
     });
 });
+
+// ---------------------------------------------------------------
+// ⛓ content sets HAZ-1 — the optional `accept` test
+// ---------------------------------------------------------------
+
+/** The cases the byte pin replays: seeds × room sizes (every third cell a wall) × option sets. */
+function pinCases() {
+    const out = [];
+    for (const seed of [1, 2, 3, 7, 42, 99, 1234]) {
+        for (const [w, h] of [[8, 6], [12, 12], [5, 5]]) {
+            for (const opts of [
+                { count: 3 }, { count: 6, maxConsecutiveFails: 4 }, { count: 2, wallOverlapAllowed: true },
+                { count: 3, initialReservedTiles: ['0,0', '1,1'] },
+            ]) out.push({ seed, w, h, opts });
+        }
+    }
+    return out;
+}
+function pinWorld(w, h) {
+    const world = makeWorld(w, h);
+    for (let i = 0; i < w * h; i += 3) setWall(world, i % w, Math.floor(i / w));
+    return world;
+}
+/** Every case's result and the rng's next draw after it, hashed (the draws are part of the bytes). */
+async function pinDigest(opts = {}) {
+    const { createHash } = await import('node:crypto');
+    const rows = pinCases().map((c) => {
+        const rng = createRng(c.seed);
+        const r = generateHazards(pinWorld(c.w, c.h), { ...c.opts, ...opts }, rng);
+        return [r, rng.next()];
+    });
+    return { digest: createHash('sha256').update(JSON.stringify(rows)).digest('hex').slice(0, 16), rows };
+}
+
+describe('generateHazards: the accept test (content sets HAZ-1)', () => {
+    // Measured on the loop BEFORE `accept` existed (shared 25e7034, this file's cases run against that revision's
+    // hazardPathGen.js): the same digest. Without `accept` the loop, its results and its rng draws are unchanged.
+    const BEFORE_ACCEPT = '3a331638b5450fdc';
+
+    it('without accept, every case is byte-identical to the loop before accept existed', async () => {
+        const { digest, rows } = await pinDigest();
+        expect(rows.reduce((n, [r]) => n + r.hazards.length, 0)).toBeGreaterThan(0); // not vacuous
+        expect(digest).toBe(BEFORE_ACCEPT);
+    });
+
+    it('accept that always says yes changes nothing either', async () => {
+        expect((await pinDigest({ accept: () => true })).digest).toBe(BEFORE_ACCEPT);
+    });
+
+    it('a refused path is dropped, its tiles stay free, and it counts toward maxConsecutiveFails', () => {
+        const world = makeWorld(6, 6);
+        const seen = [];
+        const result = generateHazards(world, {
+            count: 3, maxConsecutiveFails: 5,
+            accept: (h, placed) => { seen.push(placed.length); return false; },
+        }, createRng(7));
+        expect(result.hazards).toEqual([]);
+        expect(result.stopReason).toBe('consecutive_fails');
+        expect(seen).toEqual([0, 0, 0, 0, 0]);
+    });
+
+    it('accept sees the hazards already placed; refusing every second one still fills the count', () => {
+        const world = makeWorld(10, 10);
+        let calls = 0;
+        const placedSeen = [];
+        const result = generateHazards(world, {
+            count: 3,
+            accept: (h, placed) => { placedSeen.push(placed.length); calls++; return calls % 2 === 0; },
+        }, createRng(11));
+        expect(result.hazards.length).toBe(3);
+        expect(result.stopReason).toBe('all_placed');
+        expect(placedSeen).toEqual([0, 0, 1, 1, 2, 2]);
+        const tiles = result.hazards.flatMap((h) => h.tiles.map((t) => `${t.x},${t.y}`));
+        expect(new Set(tiles).size).toBe(tiles.length);
+    });
+});
