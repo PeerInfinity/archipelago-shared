@@ -16,6 +16,13 @@
  *            (`xpDiscount: false`): an hour waited is an hour. Completion: `loop:actionCompleted` on the event bus, as
  *            `act` (the runtime advances its clock).
  *
+ * ⛓ THE WAY THERE (AN-REGIONS-1; ⚖ Robert 2026-12-07, travel "Added to the visit's price … as ONE action", and
+ * "Keep the current formula. I don't want a special case for this"). An `act` entry may state `params.travel` (units
+ * ≥ 0): the way to its node from where the loop stands, worked out by whoever queued it. It is part of the act's base
+ * price (`actTravelOf`), so the region-XP discount applies to the whole, as to any act's units. An entry with no
+ * `params.travel` (every world without regions) adds 0, so it prices exactly as before. The substrate's start gate refuses an entry whose stated travel is
+ * no longer the way (actionNodesRuntime.js `travel-changed`), so the queue never charges other than it showed.
+ *
  * A row's stated per-region price wins for ANY row: `regions[<region>].actions[<actionName>]` (schema: a
  * `loop_costs` region's `actions` map). No committed world states `actions.explore`, so explore prices exactly as
  * before.
@@ -112,14 +119,25 @@ export function customActionBaseCost(action, cdm) {
     const row = customActionRowOf(action) ?? CUSTOM_ACTIONS[EXPLORE_ACTION];
     if (row.statesOwnCost) return row.fallbackCost(action.sourceRegion, cdm, action);
     const stated = cdm?.getRegionActionCost?.(action.sourceRegion, row.name);
-    if (typeof stated === 'number') return stated;
-    return row.fallbackCost(action.sourceRegion, cdm, action);
+    if (typeof stated === 'number') return stated + actTravelOf(action);
+    return row.fallbackCost(action.sourceRegion, cdm, action) + actTravelOf(action);
 }
 
 /** The base cost with NO cost data loaded: every row's long-standing default; a row that states its own cost, that. */
 export function customActionDefaultCost(action) {
     const row = customActionRowOf(action);
-    return row?.statesOwnCost ? row.fallbackCost(action.sourceRegion, null, action) : DEFAULT_REGION_COST;
+    return row?.statesOwnCost ? row.fallbackCost(action.sourceRegion, null, action) : DEFAULT_REGION_COST + actTravelOf(action);
+}
+
+/**
+ * AN-REGIONS-1: the way an `act` entry states it travels first, `params.travel` (a finite number > 0), else 0. Part of
+ * the act's BASE price (`customActionBaseCost`, `customActionDefaultCost`), so every pricing site discounts it with
+ * the rest.
+ */
+export function actTravelOf(action) {
+    if (action?.type !== 'customAction' || action.actionName !== ACT_ACTION) return 0;
+    const n = Number(action?.params?.travel);
+    return Number.isFinite(n) && n > 0 ? n : 0;
 }
 
 /** Whether the region-XP discount applies to a custom action's price (every row but one with `xpDiscount: false`). */
