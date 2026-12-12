@@ -16,7 +16,7 @@
  *            (`xpDiscount: false`): an hour waited is an hour. Completion: `loop:actionCompleted` on the event bus, as
  *            `act` (the runtime advances its clock).
  *
- * ⛓ THE WAY THERE (AN-REGIONS-1; ⚖ Robert 2026-12-07, travel "Added to the visit's price … as ONE action", and
+ * ⛓ THE WAY THERE (AN-REGIONS-1; ⚖ the maintainer 2026-12-07, travel "Added to the visit's price … as ONE action", and
  * "Keep the current formula. I don't want a special case for this"). An `act` entry may state `params.travel` (units
  * ≥ 0): the way to its node from where the loop stands, worked out by whoever queued it. It is part of the act's base
  * price (`actTravelOf`), so the region-XP discount applies to the whole, as to any act's units. An entry with no
