@@ -7,7 +7,7 @@
  * @module shared/ruleEngine/astLogic
  */
 
-import { log } from './helpers.js';
+import { log, pythonAdd } from './helpers.js';
 
 export function createLogicHandlers(evaluateRule) {
   const handlers = {
@@ -263,7 +263,7 @@ export function createLogicHandlers(evaluateRule) {
 
       switch (op) {
         case '+':
-          return left + right;
+          return pythonAdd(left, right);
         case '-':
           return left - right;
         case '*':

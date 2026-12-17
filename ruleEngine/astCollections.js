@@ -7,7 +7,7 @@
  * @module shared/ruleEngine/astCollections
  */
 
-import { log, createBoundContext, evaluateElements } from './helpers.js';
+import { log, createBoundContext, evaluateElements, dictKeys, isHeldItemCounter, heldItemCount } from './helpers.js';
 
 export function createCollectionHandlers(evaluateRule) {
   const handlers = {
@@ -307,7 +307,8 @@ export function createCollectionHandlers(evaluateRule) {
           conditions = [comp.condition];
         }
 
-        const iteratorValue = evaluateRule(iteratorRule, context, depth + 1, localScope);
+        let iteratorValue = evaluateRule(iteratorRule, context, depth + 1, localScope);
+        if (targetName) iteratorValue = dictKeys(iteratorValue, context) ?? iteratorValue;
 
         if (!Array.isArray(iteratorValue)) {
           log('debug', '[evaluateRule] generator_expression iterator is not an array', { iteratorValue, rule });
@@ -389,6 +390,8 @@ export function createCollectionHandlers(evaluateRule) {
       } else if (typeof list === 'string') {
         const idx = index < 0 ? list.length + index : index;
         return list[idx];
+      } else if (isHeldItemCounter(list, context)) {
+        return heldItemCount(list, index, context);
       } else if (list && typeof list === 'object') {
         let result = list[index];
         if (result && typeof result === 'object' && result.type && typeof result.type === 'string') {

@@ -7,7 +7,7 @@
  * @module shared/ruleEngine/astImperative
  */
 
-import { log, evaluateElements } from './helpers.js';
+import { log, evaluateElements, dictKeys, pythonAdd } from './helpers.js';
 
 // Statement kinds whose only effect is running their nested statements (their tests and
 // iterables are expressions). A loop still binds its variable; that binding is tolerated.
@@ -89,7 +89,7 @@ export function createImperativeHandlers(evaluateRule) {
       if (rule.op && rule.op !== '=') {
         const currentVal = localScope[varName] || 0;
         switch (rule.op) {
-          case '+=': localScope[varName] = currentVal + value; break;
+          case '+=': localScope[varName] = pythonAdd(currentVal, value); break;
           case '-=': localScope[varName] = currentVal - value; break;
           case '*=': localScope[varName] = currentVal * value; break;
           case '/=': localScope[varName] = currentVal / value; break;
@@ -143,7 +143,7 @@ export function createImperativeHandlers(evaluateRule) {
       const currentVal = localScope[varName] || 0;
 
       switch (rule.op) {
-        case '+': localScope[varName] = currentVal + value; break;
+        case '+': localScope[varName] = pythonAdd(currentVal, value); break;
         case '-': localScope[varName] = currentVal - value; break;
         case '*': localScope[varName] = currentVal * value; break;
         case '/': localScope[varName] = currentVal / value; break;
@@ -229,7 +229,10 @@ export function createImperativeHandlers(evaluateRule) {
     },
 
     'for_iter': (rule, context, depth, localScope, isValidContext) => {
-      const iterable = evaluateRule(rule.iterable, context, depth + 1, localScope);
+      let iterable = evaluateRule(rule.iterable, context, depth + 1, localScope);
+
+      // A dict gives its keys. Unpacking a key (`for a, b in d`) needs a tuple key, which JSON cannot carry.
+      if (!rule.vars) iterable = dictKeys(iterable, context) ?? iterable;
 
       if (!Array.isArray(iterable)) {
         log('warn', `[evaluateRule] for_iter: iterable is not an array: ${typeof iterable}`);

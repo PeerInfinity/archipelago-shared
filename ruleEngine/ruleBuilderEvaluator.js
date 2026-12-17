@@ -20,7 +20,7 @@
  * @module shared/ruleEngine/ruleBuilderEvaluator
  */
 
-import { log, DEFAULT_PLAYER_ID } from './helpers.js';
+import { log, DEFAULT_PLAYER_ID, pythonAdd } from './helpers.js';
 
 /**
  * Create a Rule Builder evaluator bound to the given evaluateRule function.
@@ -909,7 +909,7 @@ export function createRuleBuilderEvaluator(evaluateRule) {
         // Perform the arithmetic operation
         switch (op) {
           case '+':
-            return leftValue + rightValue;
+            return pythonAdd(leftValue, rightValue);
           case '-':
             return leftValue - rightValue;
           case '*':

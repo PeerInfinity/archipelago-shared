@@ -261,6 +261,47 @@ export function evaluateElements(elements, evaluateRule, context, depth, localSc
   return values.some((value) => value === undefined) ? undefined : values;
 }
 
+// A key JSON may have made from a Python int, float, bool or None. It comes back as a string, and
+// JavaScript moves integer keys to the front, so neither the key nor its place can be trusted.
+const NOT_SURELY_A_STRING_KEY = /^(-?\d+(\.\d+)?|true|false|null)$/;
+
+/**
+ * What a Python loop over a dict visits: its keys, in insertion order. Undefined when `value` is
+ * not a dict the rules data can vouch for: not a plain object, an engine marker (`__regionRef`) or
+ * serialised NamedTuple, a key that may not have been a string, or the held-item counter (whose
+ * object here lists the accumulators only, not the items).
+ * @returns {string[]|undefined}
+ */
+export function dictKeys(value, context) {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined;
+  const prototype = Object.getPrototypeOf(value);
+  if (prototype !== null && Object.getPrototypeOf(prototype) !== null) return undefined;
+  if (isHeldItemCounter(value, context)) return undefined;
+  const keys = Object.keys(value);
+  return keys.some((key) => key.startsWith('_') || NOT_SURELY_A_STRING_KEY.test(key)) ? undefined : keys;
+}
+
+/** True when `value` is the player's `state.prog_items[player]`. */
+export function isHeldItemCounter(value, context) {
+  const counters = context?.prog_items;
+  if (!counters) return false;
+  return counters[context.playerId ?? context.getPlayerId?.()] === value;
+}
+
+/**
+ * Python `state.prog_items[player][item]`: how many are held, 0 for none. It is what `state.count`
+ * reads; here the items live in the inventory and only the accumulators in `prog_items`.
+ */
+export function heldItemCount(counter, item, context) {
+  const held = typeof context.countItem === 'function' ? context.countItem(item) : 0;
+  return held || (Object.hasOwn(counter, item) ? counter[item] : 0);
+}
+
+/** Python `left + right`: two lists are joined into a new one. */
+export function pythonAdd(left, right) {
+  return Array.isArray(left) && Array.isArray(right) ? [...left, ...right] : left + right;
+}
+
 /**
  * A helper call's arguments in the helper's own parameter order, its NAMED arguments
  * (`kwargs`) placed the way Python places them. The result is a positional list, so every
