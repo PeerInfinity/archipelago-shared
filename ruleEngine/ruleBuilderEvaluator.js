@@ -723,6 +723,7 @@ export function createRuleBuilderEvaluator(evaluateRule) {
           if (bodyData.params && bodyData.body) {
             const params = bodyData.params;
             const helperArgs = args.args || [];
+            const named = args.kwargs || {};
             const defaults = bodyData.defaults || {};
             let helperLocalScope = localScope ? { ...localScope } : {};
 
@@ -731,8 +732,8 @@ export function createRuleBuilderEvaluator(evaluateRule) {
               const paramName = params[i];
               let argValue;
 
-              if (i < helperArgs.length) {
-                argValue = helperArgs[i];
+              if (i < helperArgs.length || Object.hasOwn(named, paramName)) {
+                argValue = i < helperArgs.length ? helperArgs[i] : named[paramName];
                 // Only evaluate as a rule if it's an object with 'type' or 'rule' key
                 // Plain values (primitives, arrays, plain objects) should be used directly
                 if (argValue && typeof argValue === 'object' && !Array.isArray(argValue) && (argValue.type || argValue.rule)) {
@@ -764,7 +765,9 @@ export function createRuleBuilderEvaluator(evaluateRule) {
         const helperName = args.helper_name;
         if (helperName) {
           const helperArgs = args.args || [];
-          return evaluateRule({ type: 'helper', name: helperName, args: helperArgs }, context, depth + 1, localScope);
+          const helperCall = { type: 'helper', name: helperName, args: helperArgs };
+          if (args.kwargs) helperCall.kwargs = args.kwargs;
+          return evaluateRule(helperCall, context, depth + 1, localScope);
         }
         log('warn', '[evaluateRuleBuilderRule] HelperCall missing both body_data and helper_name');
         return undefined;
@@ -1439,7 +1442,9 @@ export function createRuleBuilderEvaluator(evaluateRule) {
             .map(([, value]) => value);
         }
         // Try evaluating as an AST helper
-        return evaluateRule({ type: 'helper', name: ruleName, args: helperArgs }, context, depth + 1, localScope);
+        const helperCall = { type: 'helper', name: ruleName, args: helperArgs };
+        if (rule.kwargs) helperCall.kwargs = rule.kwargs;
+        return evaluateRule(helperCall, context, depth + 1, localScope);
       }
     }
   };

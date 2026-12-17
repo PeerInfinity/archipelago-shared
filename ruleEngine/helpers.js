@@ -262,6 +262,43 @@ export function evaluateElements(elements, evaluateRule, context, depth, localSc
 }
 
 /**
+ * A helper call's arguments in the helper's own parameter order, its NAMED arguments
+ * (`kwargs`) placed the way Python places them. The result is a positional list, so every
+ * reader of `args` (the rules.json body, the helper cache key, the `executeHelper` fallback)
+ * sees a named argument. Between the last positional and the last named argument, a parameter
+ * the call leaves out takes its exported default, or stays the bare name it was.
+ *
+ * An argument Python would refuse (a name that is no parameter, or one already given by
+ * position) is left out with a warning; so is every named argument of a helper whose
+ * parameter names were not exported.
+ * @returns {object} the same call with positional `args` (rules, unevaluated) and no `kwargs`
+ */
+export function bindNamedArguments(call, params, defaults) {
+  const positional = call.args || [];
+  const named = call.kwargs;
+  const names = Array.isArray(params) ? params : [];
+  const given = (index) => index >= positional.length && Object.hasOwn(named, names[index]);
+  let end = positional.length;
+  let used = 0;
+  for (let i = positional.length; i < names.length; i++) {
+    if (given(i)) {
+      end = i + 1;
+      used++;
+    }
+  }
+  if (used < Object.keys(named).length) {
+    log('warn', '[evaluateRule] named argument(s) match no free parameter of the helper', { named, params });
+  }
+  const bound = positional.slice();
+  for (let i = positional.length; i < end; i++) {
+    if (given(i)) bound.push(named[names[i]]);
+    else if (defaults && names[i] in defaults) bound.push({ type: 'constant', value: defaults[names[i]] });
+    else bound.push({ type: 'name', name: names[i] });
+  }
+  return { ...call, args: bound, kwargs: undefined };
+}
+
+/**
  * Python str() of an evaluated value, for f-string formatted values.
  */
 export function pythonStr(value) {

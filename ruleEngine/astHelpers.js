@@ -6,7 +6,7 @@
  * @module shared/ruleEngine/astHelpers
  */
 
-import { log, unanswerableLogLevel, DEFAULT_PLAYER_ID } from './helpers.js';
+import { log, unanswerableLogLevel, DEFAULT_PLAYER_ID, bindNamedArguments } from './helpers.js';
 
 export function createHelperHandlers(evaluateRule) {
   return {
@@ -20,6 +20,9 @@ export function createHelperHandlers(evaluateRule) {
         const playerIdKey = String(playerId);
         const helperDefinition = staticData?.helpers?.[playerIdKey]?.[rule.name];
         if (helperDefinition) {
+          if (rule.kwargs) {
+            rule = bindNamedArguments(rule, helperDefinition.params, helperDefinition.defaults);
+          }
           const params = helperDefinition.params || [];
           const defaults = helperDefinition.defaults || {};
           const body = helperDefinition.body || helperDefinition;
@@ -64,6 +67,7 @@ export function createHelperHandlers(evaluateRule) {
 
       // Check for inline body in the rule itself (used by worldgen worlds)
       if (rule.body) {
+        if (rule.kwargs) rule = bindNamedArguments(rule, rule.params, rule.defaults);
         const params = rule.params || [];
         const args = rule.args || [];
         let helperLocalScope = localScope ? { ...localScope } : {};
