@@ -179,3 +179,30 @@ describe('a list that cannot be worked out', () => {
     expect(run(on('any_of', list()))).toBe(false);
   });
 });
+
+describe('an element that is not a plain yes or no', () => {
+  const count = { type: 'state_method', method: 'count', args: [name('x')] };
+  const every = over('all_of', {}, { iterator: list('A', 'B'), element: count });
+
+  it('all: a count of 0 is not met, any other is', () => {
+    expect(run(every)).toBe(false);
+    expect(run(every, { A: 2 })).toBe(false);
+    expect(run(every, { A: 2, B: 1 })).toBe(true);
+  });
+
+  it('so a `not` around it opens where Python does', () => {
+    expect(run({ type: 'not', condition: every })).toBe(true);
+    expect(run({ type: 'not', condition: every }, { A: 2, B: 1 })).toBe(false);
+  });
+
+  it.each([
+    [0, false], ['', false], [[], false], [{}, false], [null, false], [false, false], [{ bool: false, difficulty: 0 }, false],
+    [1, true], [-1, true], ['no', true], [[0], true], [{ a: 0 }, true], [true, true], [{ bool: true, difficulty: 3 }, true],
+  ])('all over %j is %s', (value, met) => {
+    expect(run(over('all_of', {}, { iterator: list('A'), element: constant(value) }))).toBe(met);
+  });
+
+  it('an undetermined element stays undetermined', () => {
+    expect(run(over('all_of', {}, { element: unknown }))).toBeUndefined();
+  });
+});

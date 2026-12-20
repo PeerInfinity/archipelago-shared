@@ -17,6 +17,15 @@ function comprehensionFilter(comp) {
   return conditions.length > 0 ? { type: 'and', conditions } : null;
 }
 
+// A known value that Python's `all()` takes as false. An SMBool counts by its `bool`.
+function isPythonFalse(value) {
+  if (!value) return true;
+  if (typeof value !== 'object') return false;
+  if (Array.isArray(value)) return value.length === 0;
+  if ('bool' in value) return value.bool !== true;
+  return Object.getPrototypeOf(value) === Object.prototype && Object.keys(value).length === 0;
+}
+
 export function createCollectionHandlers(evaluateRule) {
   const handlers = {
     'min': (rule, context, depth, localScope, isValidContext) => {
@@ -191,13 +200,12 @@ export function createCollectionHandlers(evaluateRule) {
           if (!passed) continue;
         }
         const itemResult = evaluateRule(rule.element_rule, boundContext, depth + 1, localScope);
-        if (itemResult === false) {
-          result = false;
-          break;
-        }
         if (itemResult === undefined) {
           result = undefined;
           if (!filter) break;
+        } else if (isPythonFalse(itemResult)) {
+          result = false;
+          break;
         }
       }
       return result;
