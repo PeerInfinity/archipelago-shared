@@ -12,7 +12,8 @@ import { log, createBoundContext, evaluateElements, dictKeys, isHeldItemCounter,
 // A comprehension's filter as one rule, or null. The exporter writes it as one `condition`;
 // other producers write a `conditions` list.
 function comprehensionFilter(comp) {
-  const conditions = [comp?.conditions, comp?.condition].flat().filter(Boolean);
+  if (!comp?.conditions && !comp?.condition) return null; // the usual case, kept cheap
+  const conditions = [comp.conditions, comp.condition].flat().filter(Boolean);
   return conditions.length > 0 ? { type: 'and', conditions } : null;
 }
 
