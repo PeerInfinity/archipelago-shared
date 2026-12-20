@@ -167,21 +167,14 @@ export function isBossDefeatCheck(rule, stateSnapshotInterface) {
 }
 
 /**
- * Creates a new context with bound iterator variables for all_of/any_of comprehensions.
- * Supports both simple names and tuple unpacking (for dict.items() patterns).
- * @param {object} context - The original context
- * @param {object} iterator_info - Iterator information with target and iterator
- * @param {any} value - The value to bind to the iterator variable
- * @returns {object} - A new context with the variable binding
+ * The variables one step of an iteration binds, by name.
+ *
+ * @param {object} target - The comprehension's target node
+ * @param {*} value - The current item
+ * @returns {object}
  */
-export function createBoundContext(context, iterator_info, value) {
-  if (!iterator_info || !iterator_info.target) {
-    // No variable to bind, return original context
-    return context;
-  }
-
+function iteratedVariables(target, value) {
   const boundVariables = {};
-  const target = iterator_info.target;
 
   // Handle tuple unpacking (e.g., for key, value in dict.items())
   if (target.type === 'tuple' && target.elements && Array.isArray(target.elements)) {
@@ -212,6 +205,25 @@ export function createBoundContext(context, iterator_info, value) {
     boundVariables[target.name] = value;
   }
 
+  return boundVariables;
+}
+
+/**
+ * Creates a new context with bound iterator variables for all_of/any_of comprehensions.
+ * Supports both simple names and tuple unpacking (for dict.items() patterns).
+ * @param {object} context - The original context
+ * @param {object} iterator_info - Iterator information with target and iterator
+ * @param {any} value - The value to bind to the iterator variable
+ * @returns {object} - A new context with the variable binding
+ */
+export function createBoundContext(context, iterator_info, value) {
+  if (!iterator_info || !iterator_info.target) {
+    // No variable to bind, return original context
+    return context;
+  }
+
+  const boundVariables = iteratedVariables(iterator_info.target, value);
+
   // If no variables were bound, return original context
   if (Object.keys(boundVariables).length === 0) {
     return context;
@@ -232,6 +244,24 @@ export function createBoundContext(context, iterator_info, value) {
       return undefined;
     }
   };
+}
+
+/**
+ * The local scope inside one step of an all_of/any_of. The iterated variables live on the bound
+ * context, which a name reaches only after the local scope, so a local of the same name (a helper's
+ * argument) would hide them. Such a local is replaced in a copy; the caller's scope is unchanged.
+ *
+ * @param {object|null} localScope
+ * @param {object} iterator_info
+ * @param {*} value - The current item
+ * @returns {object|null}
+ */
+export function iterationLocalScope(localScope, iterator_info, value) {
+  if (!localScope || !iterator_info?.target) return localScope;
+  const boundVariables = iteratedVariables(iterator_info.target, value);
+  return Object.keys(boundVariables).some((name) => name in localScope)
+    ? { ...localScope, ...boundVariables }
+    : localScope;
 }
 
 /**

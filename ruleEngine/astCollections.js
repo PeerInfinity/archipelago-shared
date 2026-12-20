@@ -7,7 +7,7 @@
  * @module shared/ruleEngine/astCollections
  */
 
-import { log, createBoundContext, evaluateElements, dictKeys, isHeldItemCounter, heldItemCount } from './helpers.js';
+import { log, createBoundContext, iterationLocalScope, evaluateElements, dictKeys, isHeldItemCounter, heldItemCount } from './helpers.js';
 
 // A comprehension's filter as one rule, or null. The exporter writes it as one `condition`;
 // other producers write a `conditions` list.
@@ -193,13 +193,14 @@ export function createCollectionHandlers(evaluateRule) {
       let result = true;
       for (const item of iterable) {
         const boundContext = createBoundContext(context, rule.iterator_info, item);
+        const scope = iterationLocalScope(localScope, rule.iterator_info, item);
         if (filter) {
-          const passed = evaluateRule(filter, boundContext, depth + 1, localScope);
+          const passed = evaluateRule(filter, boundContext, depth + 1, scope);
           // Whether this element counts is unknown; a later one can still make the answer false.
           if (passed === undefined) result = undefined;
           if (!passed) continue;
         }
-        const itemResult = evaluateRule(rule.element_rule, boundContext, depth + 1, localScope);
+        const itemResult = evaluateRule(rule.element_rule, boundContext, depth + 1, scope);
         if (itemResult === undefined) {
           result = undefined;
           if (!filter) break;
@@ -244,13 +245,14 @@ export function createCollectionHandlers(evaluateRule) {
       let hasUndefined = false;
       for (const item of iterable) {
         const boundContext = createBoundContext(context, rule.iterator_info, item);
+        const scope = iterationLocalScope(localScope, rule.iterator_info, item);
         if (filter) {
-          const passed = evaluateRule(filter, boundContext, depth + 1, localScope);
+          const passed = evaluateRule(filter, boundContext, depth + 1, scope);
           // Whether this element counts is unknown; a later one can still make the answer true.
           if (passed === undefined) hasUndefined = true;
           if (!passed) continue;
         }
-        const itemResult = evaluateRule(rule.element_rule, boundContext, depth + 1, localScope);
+        const itemResult = evaluateRule(rule.element_rule, boundContext, depth + 1, scope);
         if (itemResult === true) {
           result = true;
           break;

@@ -206,3 +206,63 @@ describe('an element that is not a plain yes or no', () => {
     expect(run(over('all_of', {}, { element: unknown }))).toBeUndefined();
   });
 });
+
+// `def f(x): return any(has(x) for x in ("A", "B"))`: inside, x is the list's.
+describe('a local with the name of the iterated variable', () => {
+  const has = (type, filter = {}, options = {}) => over(type, filter, { iterator: list('A', 'B'), ...options });
+  const call = (body, arg, inventory) => run({ type: 'helper', name: 'f', args: [constant(arg)] }, inventory, { f: { params: ['x'], body } });
+  const both = (...conditions) => ({ type: 'and', conditions });
+
+  it('does not hide it in the element, in either direction', () => {
+    expect(call(has('all_of'), 'Z', items('Z'))).toBe(false);
+    expect(call(has('all_of'), 'Z', items('A', 'B'))).toBe(true);
+    expect(call(has('any_of'), 'Z', items('Z'))).toBe(false);
+    expect(call(has('any_of'), 'Z', items('A'))).toBe(true);
+  });
+
+  it('does not hide it in the filter', () => {
+    const filter = { condition: held(key('x')) };
+    for (const [type, element] of [['any_of', constant(true)], ['all_of', constant(false)]]) {
+      const kept = type === 'any_of';
+      expect(call(has(type, filter, { element }), 'Z', items('Key Z'))).toBe(!kept);
+      expect(call(has(type, filter, { element }), 'Z', items('Key A'))).toBe(kept);
+    }
+  });
+
+  it('is what the list itself reads, and is back afterwards', () => {
+    expect(call(has('any_of', {}, { iterator: name('x') }), ['A', 'B'], items('B'))).toBe(true);
+    for (const type of ['any_of', 'all_of']) {
+      const after = both(has(type), held(name('x')));
+      expect(call(after, 'Z', items('A', 'B'))).toBe(false);
+      expect(call(after, 'Z', items('A', 'B', 'Z'))).toBe(true);
+    }
+  });
+
+  it('does not hide one of two iterated variables, and the other locals stay readable', () => {
+    const body = {
+      type: 'any_of',
+      element_rule: both({ ...held(name('x')), count: name('n') }, { type: 'compare', left: name('other'), op: '==', right: constant(5) }),
+      iterator_info: { target: { type: 'tuple', elements: [name('x'), name('n')] }, iterator: list(['A', 2], ['B', 1]) },
+    };
+    const f = { f: { params: ['x', 'other'], body } };
+    const rule = { type: 'helper', name: 'f', args: [constant('Z'), constant(5)] };
+    expect(run(rule, { Z: 9, A: 1 }, f)).toBe(false);
+    expect(run(rule, { A: 2 }, f)).toBe(true);
+  });
+
+  it('nested: each rule reads its own variable', () => {
+    const inner = has('any_of', {}, { iterator: list('C') });
+    expect(call(has('all_of', {}, { element: both(held(name('x')), inner) }), 'Z', items('A', 'B', 'C'))).toBe(true);
+    expect(call(has('all_of', {}, { element: both(inner, held(name('x'))) }), 'Z', items('A', 'C', 'Z'))).toBe(false);
+    const generator = { type: 'generator_expression', element: inner, comprehension: { target: name('x'), iterator: list('A', 'B') } };
+    expect(run(generator, items('A'))).toEqual([false, false]);
+    expect(run(generator, items('C'))).toEqual([true, true]);
+  });
+
+  it('a helper called from the element reads its own argument', () => {
+    const g = { params: ['x'], body: held(name('x')) };
+    const rule = has('any_of', {}, { element: { type: 'helper', name: 'g', args: [key('x')] } });
+    expect(run(rule, items('A'), { g })).toBe(false);
+    expect(run(rule, items('Key B'), { g })).toBe(true);
+  });
+});
