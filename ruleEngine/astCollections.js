@@ -176,7 +176,7 @@ export function createCollectionHandlers(evaluateRule) {
           log('debug', '[evaluateRule] all_of: converted object to keys array', { keys: iterable });
         } else {
           log('warn', '[evaluateRule] all_of iterator is not an array or object', { rule, iterable });
-          return false;
+          return undefined; // not `false`: a `not` around it would open
         }
       }
 
@@ -224,8 +224,8 @@ export function createCollectionHandlers(evaluateRule) {
           iterable = Object.keys(iterable);
           log('debug', '[evaluateRule] any_of: converted object to keys array', { keys: iterable });
         } else {
-          log('debug', '[evaluateRule] any_of iterator is not an array or object (treating as empty)', { rule, iterable });
-          return false;
+          log('debug', '[evaluateRule] any_of iterator is not an array or object', { rule, iterable });
+          return undefined; // not `false`: a `not` around it would open
         }
       }
 

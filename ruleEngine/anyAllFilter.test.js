@@ -163,3 +163,19 @@ describe('undetermined parts', () => {
     expect(order('TF', 'TU')).toBe(false);
   });
 });
+
+describe('a list that cannot be worked out', () => {
+  const on = (type, iterator) => over(type, {}, { iterator });
+
+  it.each(['any_of', 'all_of'])('leaves %s undetermined, so a `not` around it does not open', (type) => {
+    for (const iterator of [unknown, name('nobody_defines_this'), constant(null), constant(3)]) {
+      expect(run(on(type, iterator), items('A'))).toBeUndefined();
+      expect(run({ type: 'not', condition: on(type, iterator) }, items('A'))).toBeUndefined();
+    }
+  });
+
+  it('an empty list is known: all is true, any is false', () => {
+    expect(run(on('all_of', list()))).toBe(true);
+    expect(run(on('any_of', list()))).toBe(false);
+  });
+});
