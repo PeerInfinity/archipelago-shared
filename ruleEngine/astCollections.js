@@ -302,10 +302,9 @@ export function createCollectionHandlers(evaluateRule) {
         const comp = rule.comprehension;
         const targetName = comp.target?.name;
         const iteratorRule = comp.iterator;
-        let conditions = comp.conditions || [];
-        if (!Array.isArray(conditions) && comp.condition) {
-          conditions = [comp.condition];
-        }
+        // The exporter writes the filter as one `condition`; other producers write a `conditions` list.
+        const conditions = [comp.conditions, comp.condition].flat().filter(Boolean);
+        const filter = conditions.length > 0 ? { type: 'and', conditions } : null;
 
         let iteratorValue = evaluateRule(iteratorRule, context, depth + 1, localScope);
         if (targetName) iteratorValue = dictKeys(iteratorValue, context) ?? iteratorValue;
@@ -339,19 +338,14 @@ export function createCollectionHandlers(evaluateRule) {
             iterationScope[targetName] = item;
           }
 
-          let conditionsPassed = true;
-          for (const condRule of conditions) {
-            const condResult = evaluateRule(condRule, context, depth + 1, iterationScope);
-            if (condResult !== true) {
-              conditionsPassed = false;
-              break;
-            }
+          if (filter) {
+            const passed = evaluateRule(filter, context, depth + 1, iterationScope);
+            // Which elements there are is unknown, so every count of them is too.
+            if (passed === undefined) return undefined;
+            if (!passed) continue;
           }
 
-          if (conditionsPassed) {
-            const elementValue = evaluateRule(rule.element, context, depth + 1, iterationScope);
-            generatedValues.push(elementValue);
-          }
+          generatedValues.push(evaluateRule(rule.element, context, depth + 1, iterationScope));
         }
 
         return generatedValues;
