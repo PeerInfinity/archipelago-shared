@@ -195,15 +195,43 @@ describe('an element that is not a plain yes or no', () => {
     expect(run({ type: 'not', condition: every }, { A: 2, B: 1 })).toBe(false);
   });
 
+  const some = over('any_of', {}, { iterator: list('A', 'B'), element: count });
+
+  it('any: a count other than 0 is met, so a `not` around it closes', () => {
+    expect(run(some)).toBe(false);
+    expect(run(some, { B: 2 })).toBe(true);
+    expect(run({ type: 'not', condition: some })).toBe(true);
+    expect(run({ type: 'not', condition: some }, { B: 2 })).toBe(false);
+  });
+
   it.each([
     [0, false], ['', false], [[], false], [{}, false], [null, false], [false, false], [{ bool: false, difficulty: 0 }, false],
     [1, true], [-1, true], ['no', true], [[0], true], [{ a: 0 }, true], [true, true], [{ bool: true, difficulty: 3 }, true],
-  ])('all over %j is %s', (value, met) => {
-    expect(run(over('all_of', {}, { iterator: list('A'), element: constant(value) }))).toBe(met);
+  ])('%j as an element or a filter is %s', (value, met) => {
+    const iterator = list('A');
+    for (const type of ['any_of', 'all_of']) {
+      expect(run(over(type, {}, { iterator, element: constant(value) }))).toBe(met);
+      // The element gives the other answer than an empty list does, so it shows who was read.
+      const read = type === 'any_of' ? met : !met;
+      for (const filter of [{ condition: constant(value) }, { conditions: [constant(true), constant(value)] }]) {
+        expect(run(over(type, filter, { iterator, element: constant(type === 'any_of') }))).toBe(read);
+      }
+    }
+    const comprehension = { target: name('x'), iterator, condition: constant(value) };
+    expect(run({ type: 'generator_expression', element: name('x'), comprehension })).toEqual(met ? ['A'] : []);
+  });
+
+  it('a filter with an unknown part fails only on a part that is surely false', () => {
+    for (const conditions of [[unknown, constant([])], [constant([]), unknown]]) {
+      expect(run(over('any_of', { conditions }, { element: constant(true) }))).toBe(false);
+    }
+    expect(run(over('any_of', { conditions: [unknown, constant([1])] }, { element: constant(true) }))).toBeUndefined();
+    expect(run(over('any_of', { conditions: [constant([1]), unknown] }, { element: constant(true) }))).toBeUndefined();
   });
 
   it('an undetermined element stays undetermined', () => {
     expect(run(over('all_of', {}, { element: unknown }))).toBeUndefined();
+    expect(run(over('any_of', {}, { element: unknown }))).toBeUndefined();
   });
 });
 

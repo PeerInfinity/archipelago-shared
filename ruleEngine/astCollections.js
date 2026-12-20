@@ -14,7 +14,7 @@ import { log, createBoundContext, iterationLocalScope, evaluateElements, dictKey
 function comprehensionFilter(comp) {
   if (!comp?.conditions && !comp?.condition) return null; // the usual case, kept cheap
   const conditions = [comp.conditions, comp.condition].flat().filter(Boolean);
-  return conditions.length > 0 ? { type: 'and', conditions } : null;
+  return conditions.length > 0 ? conditions : null;
 }
 
 // A known value that Python's `all()` takes as false. An SMBool counts by its `bool`.
@@ -27,6 +27,17 @@ function isPythonFalse(value) {
 }
 
 export function createCollectionHandlers(evaluateRule) {
+  // true, false, or undefined when a part is unknown and no known part is false.
+  const filterPasses = (conditions, context, depth, scope) => {
+    let passed = true;
+    for (const condition of conditions) {
+      const value = evaluateRule(condition, context, depth, scope);
+      if (value === undefined) passed = undefined;
+      else if (isPythonFalse(value)) return false;
+    }
+    return passed;
+  };
+
   const handlers = {
     'min': (rule, context, depth, localScope, isValidContext) => {
       if (rule.iterable) {
@@ -195,7 +206,7 @@ export function createCollectionHandlers(evaluateRule) {
         const boundContext = createBoundContext(context, rule.iterator_info, item);
         const scope = iterationLocalScope(localScope, rule.iterator_info, item);
         if (filter) {
-          const passed = evaluateRule(filter, boundContext, depth + 1, scope);
+          const passed = filterPasses(filter, boundContext, depth + 1, scope);
           // Whether this element counts is unknown; a later one can still make the answer false.
           if (passed === undefined) result = undefined;
           if (!passed) continue;
@@ -247,18 +258,17 @@ export function createCollectionHandlers(evaluateRule) {
         const boundContext = createBoundContext(context, rule.iterator_info, item);
         const scope = iterationLocalScope(localScope, rule.iterator_info, item);
         if (filter) {
-          const passed = evaluateRule(filter, boundContext, depth + 1, scope);
+          const passed = filterPasses(filter, boundContext, depth + 1, scope);
           // Whether this element counts is unknown; a later one can still make the answer true.
           if (passed === undefined) hasUndefined = true;
           if (!passed) continue;
         }
         const itemResult = evaluateRule(rule.element_rule, boundContext, depth + 1, scope);
-        if (itemResult === true) {
-          result = true;
-          break;
-        }
         if (itemResult === undefined) {
           hasUndefined = true;
+        } else if (!isPythonFalse(itemResult)) {
+          result = true;
+          break;
         }
       }
       if (result === false && hasUndefined) {
@@ -369,7 +379,7 @@ export function createCollectionHandlers(evaluateRule) {
           }
 
           if (filter) {
-            const passed = evaluateRule(filter, context, depth + 1, iterationScope);
+            const passed = filterPasses(filter, context, depth + 1, iterationScope);
             // Which elements there are is unknown, so every count of them is too.
             if (passed === undefined) return undefined;
             if (!passed) continue;
