@@ -1,0 +1,165 @@
+/**
+ * The filter of `any(f(x) for x in xs if cond)` and `all(...)`: read from `iterator_info` in the
+ * same two forms as a comprehension's (comprehensionFilter.test.js). An element that is certainly
+ * in the list decides the answer alone; otherwise an undetermined filter leaves it undetermined.
+ *
+ * Evaluated through the real createSnapshotInterface.
+ */
+
+import { describe, it, expect } from 'vitest';
+import { evaluateRule } from '../ruleEngine.js';
+import { createSnapshotInterface } from '../snapshotInterface.js';
+
+const constant = (value) => ({ type: 'constant', value });
+const name = (n) => ({ type: 'name', name: n });
+const list = (...values) => ({ type: 'list', value: values.map(constant) });
+const held = (item) => ({ type: 'item_check', item });
+const key = (n) => ({ type: 'binary_op', left: constant('Key '), op: '+', right: name(n) });
+const not = (n) => ({ type: 'compare', left: name('x'), op: '!=', right: constant(n) });
+const unknown = { type: 'no_such_kind' };
+
+const over = (type, filter, { iterator = list('A', 'B', 'C'), element = held(name('x')) } = {}) => ({
+  type,
+  element_rule: element,
+  iterator_info: { type: 'comprehension_details', target: name('x'), iterator, ...filter },
+});
+
+function run(rule, inventory = {}, helpers = {}) {
+  return evaluateRule(rule, createSnapshotInterface(
+    { inventory, player: { id: 1 } },
+    { game_name: 'Test Game', helpers: { 1: helpers } },
+  ));
+}
+const items = (...names) => Object.fromEntries(names.map((n) => [n, 1]));
+
+// The exporter's output for
+//   lambda state: any(state.has(x, player) for x in ("A", "B", "C") if state.has("K " + x, player))
+// and for the same rule with all().
+const exported = (type) => JSON.parse(`{"type": "${type}", "element_rule": {"type": "item_check", "item": {"type": "name", "name": "x"}}, "iterator_info": {"type": "comprehension_details", "target": {"type": "name", "name": "x"}, "iterator": {"type": "tuple", "elements": [{"type": "constant", "value": "A"}, {"type": "constant", "value": "B"}, {"type": "constant", "value": "C"}]}, "condition": {"type": "item_check", "item": {"type": "binary_op", "left": {"type": "constant", "value": "K "}, "op": "+", "right": {"type": "name", "name": "x"}}}}}`);
+
+describe('rules as the exporter writes them', () => {
+  it('any: an element the filter leaves out does not open the rule', () => {
+    expect(run(exported('any_of'), items('A'))).toBe(false);
+    expect(run(exported('any_of'), items('A', 'K B'))).toBe(false);
+    expect(run(exported('any_of'), items('A', 'K A'))).toBe(true);
+  });
+
+  it('all: an element the filter leaves out does not close the rule', () => {
+    expect(run(exported('all_of'), items('K A'))).toBe(false);
+    expect(run(exported('all_of'), items('A', 'K A'))).toBe(true);
+    expect(run(exported('all_of'), items('A', 'K A', 'K C'))).toBe(false);
+  });
+
+  it('when the filter leaves nothing, all is true and any is false', () => {
+    expect(run(exported('all_of'))).toBe(true);
+    expect(run(exported('any_of'), items('A', 'B', 'C'))).toBe(false);
+  });
+
+  it.each(['all_of', 'any_of'])('the Rule Builder wrapper AST_%s carries the filter', (type) => {
+    const { element_rule, iterator_info } = exported(type);
+    const wrapped = { rule: `AST_${type}`, args: { element_rule, iterator_info } };
+    for (const inventory of [{}, items('A'), items('K A'), items('A', 'K A'), items('A', 'K A', 'K C')]) {
+      expect(run(wrapped, inventory)).toBe(run(exported(type), inventory));
+    }
+  });
+});
+
+describe('both forms of the filter', () => {
+  const only = held(key('x'));
+
+  it.each([
+    ['condition', { condition: only }],
+    ['conditions', { conditions: [only] }],
+  ])('reads `%s`', (_label, filter) => {
+    expect(run(over('any_of', filter), items('A', 'Key B'))).toBe(false);
+    expect(run(over('any_of', filter), items('A', 'Key A'))).toBe(true);
+    expect(run(over('all_of', filter), items('A', 'Key A'))).toBe(true);
+  });
+
+  it('with both present, both have to pass', () => {
+    for (const filter of [{ condition: only, conditions: [not('A')] }, { condition: not('A'), conditions: [only] }]) {
+      expect(run(over('any_of', filter), items('A', 'Key A', 'B'))).toBe(false);
+      expect(run(over('any_of', filter), items('B', 'Key B'))).toBe(true);
+    }
+  });
+
+  it.each([
+    ['absent', {}],
+    ['an empty list', { conditions: [] }],
+    ['null', { condition: null, conditions: null }],
+  ])('no filter (%s) looks at every element', (_label, filter) => {
+    expect(run(over('any_of', filter), items('C'))).toBe(true);
+    expect(run(over('all_of', filter), items('A', 'B'))).toBe(false);
+    expect(run(over('all_of', filter), items('A', 'B', 'C'))).toBe(true);
+  });
+
+  it('a count passes when it is not 0', () => {
+    const count = { type: 'state_method', method: 'count', args: [key('x')] };
+    expect(run(over('any_of', { condition: count }), { A: 1, 'Key A': 3 })).toBe(true);
+    expect(run(over('any_of', { condition: count }), { A: 1 })).toBe(false);
+    expect(run(over('all_of', { condition: count }), { 'Key A': 3 })).toBe(false);
+    expect(run(over('all_of', { condition: count }), { A: 1, 'Key A': 3 })).toBe(true);
+  });
+});
+
+describe('the names a filter can read', () => {
+  it('a helper argument', () => {
+    const helpers = (type) => ({ check: { params: ['skip'], body: over(type, { condition: { type: 'compare', left: name('x'), op: '!=', right: name('skip') } }) } });
+    const call = { type: 'helper', name: 'check', args: [constant('C')] };
+    expect(run(call, items('A', 'B'), helpers('all_of'))).toBe(true);
+    expect(run(call, items('C'), helpers('any_of'))).toBe(false);
+  });
+
+  it('the loop variable of the rule around it', () => {
+    const inner = (type) => ({
+      type,
+      element_rule: held(name('y')),
+      iterator_info: { target: name('y'), iterator: list('A', 'B'), condition: { type: 'compare', left: name('y'), op: '!=', right: name('x') } },
+    });
+    const nested = (type) => over(type, { condition: not('C') }, { element: { type: 'and', conditions: [held(name('x')), inner(type)] } });
+    expect(run(nested('any_of'), items('A', 'C'))).toBe(false);
+    expect(run(nested('any_of'), items('A', 'B'))).toBe(true);
+    expect(run(nested('all_of'), items('A', 'B'))).toBe(true);
+    expect(run(nested('all_of'), items('A'))).toBe(false);
+  });
+});
+
+// Every list of up to three elements, each with a filter and a value that is true, false or
+// undetermined. The expected answer is computed by trying both values for everything
+// undetermined: known exactly when plain any()/all() gives the same answer every time. The value
+// of an element whose filter is undetermined is not read, so it counts as undetermined too.
+describe('undetermined parts', () => {
+  const pairs = ['T', 'F', 'U'].flatMap((f) => ['T', 'F', 'U'].map((v) => f + v));
+  const lists = [[], ...pairs.map((p) => [p]), ...pairs.flatMap((p) => pairs.map((q) => [p, q])),
+    ...pairs.flatMap((p) => pairs.flatMap((q) => pairs.map((r) => [p, q, r])))];
+  const read = (index) => {
+    const at = { type: 'index', value: name('x'), index: constant(index) };
+    const is = (letter) => ({ type: 'compare', left: at, op: '==', right: constant(letter) });
+    return { type: 'conditional', test: is('U'), if_true: unknown, if_false: is('T') };
+  };
+  const values = (letter) => (letter === 'U' ? [true, false] : [letter === 'T']);
+  function expected(type, elements) {
+    let worlds = [[]];
+    for (const [f, v] of elements) {
+      worlds = worlds.flatMap((w) => values(f).flatMap((passes) => values(f === 'U' ? 'U' : v).map((value) => [...w, { passes, value }])));
+    }
+    const answers = new Set(worlds.map((w) => {
+      const kept = w.filter((e) => e.passes).map((e) => e.value);
+      return type === 'any_of' ? kept.some(Boolean) : kept.every(Boolean);
+    }));
+    return answers.size === 1 ? [...answers][0] : undefined;
+  }
+
+  it.each(['any_of', 'all_of'])('%s is known exactly when they cannot change it', (type) => {
+    expect(lists).toHaveLength(1 + 9 + 81 + 729);
+    const wrong = lists.filter((elements) => run(over(type, { condition: read(0) }, { iterator: list(...elements), element: read(1) }))
+      !== expected(type, elements));
+    expect(wrong).toEqual([]);
+  });
+
+  it('without a filter, all still stops at the first undetermined element', () => {
+    const order = (...elements) => run(over('all_of', {}, { iterator: list(...elements), element: read(1) }));
+    expect(order('TU', 'TF')).toBeUndefined();
+    expect(order('TF', 'TU')).toBe(false);
+  });
+});

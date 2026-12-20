@@ -9,6 +9,13 @@
 
 import { log, createBoundContext, evaluateElements, dictKeys, isHeldItemCounter, heldItemCount } from './helpers.js';
 
+// A comprehension's filter as one rule, or null. The exporter writes it as one `condition`;
+// other producers write a `conditions` list.
+function comprehensionFilter(comp) {
+  const conditions = [comp?.conditions, comp?.condition].flat().filter(Boolean);
+  return conditions.length > 0 ? { type: 'and', conditions } : null;
+}
+
 export function createCollectionHandlers(evaluateRule) {
   const handlers = {
     'min': (rule, context, depth, localScope, isValidContext) => {
@@ -172,9 +179,16 @@ export function createCollectionHandlers(evaluateRule) {
         }
       }
 
+      const filter = comprehensionFilter(rule.iterator_info);
       let result = true;
       for (const item of iterable) {
         const boundContext = createBoundContext(context, rule.iterator_info, item);
+        if (filter) {
+          const passed = evaluateRule(filter, boundContext, depth + 1, localScope);
+          // Whether this element counts is unknown; a later one can still make the answer false.
+          if (passed === undefined) result = undefined;
+          if (!passed) continue;
+        }
         const itemResult = evaluateRule(rule.element_rule, boundContext, depth + 1, localScope);
         if (itemResult === false) {
           result = false;
@@ -182,7 +196,7 @@ export function createCollectionHandlers(evaluateRule) {
         }
         if (itemResult === undefined) {
           result = undefined;
-          break;
+          if (!filter) break;
         }
       }
       return result;
@@ -216,10 +230,17 @@ export function createCollectionHandlers(evaluateRule) {
 
       if (iterable.length === 0) return false;
 
+      const filter = comprehensionFilter(rule.iterator_info);
       let result = false;
       let hasUndefined = false;
       for (const item of iterable) {
         const boundContext = createBoundContext(context, rule.iterator_info, item);
+        if (filter) {
+          const passed = evaluateRule(filter, boundContext, depth + 1, localScope);
+          // Whether this element counts is unknown; a later one can still make the answer true.
+          if (passed === undefined) hasUndefined = true;
+          if (!passed) continue;
+        }
         const itemResult = evaluateRule(rule.element_rule, boundContext, depth + 1, localScope);
         if (itemResult === true) {
           result = true;
@@ -302,9 +323,7 @@ export function createCollectionHandlers(evaluateRule) {
         const comp = rule.comprehension;
         const targetName = comp.target?.name;
         const iteratorRule = comp.iterator;
-        // The exporter writes the filter as one `condition`; other producers write a `conditions` list.
-        const conditions = [comp.conditions, comp.condition].flat().filter(Boolean);
-        const filter = conditions.length > 0 ? { type: 'and', conditions } : null;
+        const filter = comprehensionFilter(comp);
 
         let iteratorValue = evaluateRule(iteratorRule, context, depth + 1, localScope);
         if (targetName) iteratorValue = dictKeys(iteratorValue, context) ?? iteratorValue;
