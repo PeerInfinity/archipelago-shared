@@ -63,6 +63,8 @@ export const BASE_COSTS = {
  * @returns {number} Base mana cost
  */
 export function getBaseCost(action, loopState) {
+  // A step between two parts of one level, played as one block: free.
+  if (loopState?.isInnerMove?.(action) === true) return 0;
   if (action?.type === 'regionMove'
       && loopState?.isStartRegion?.(action.sourceRegion) === true) {
     return START_REGION_MOVE_COST;

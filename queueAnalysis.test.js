@@ -138,3 +138,19 @@ describe('queueAnalysis — the no-block table is the charging fallback\'s const
       .toBe(21 * DEFAULT_EXPLORE_MULTIPLIER);
   });
 });
+
+describe('queueAnalysis — a step between two parts of one level', () => {
+    const step = { type: 'regionMove', sourceRegion: 'L__a', destinationRegion: 'L__b' };
+    const loopState = { isInnerMove: (a) => a?.destinationRegion === 'L__b', getRegionXP: () => ({ level: 3 }) };
+
+    it('costs nothing', () => {
+        expect(getBaseCost(step, loopState)).toBe(0);
+        expect(calculateActionCost(step, loopState).finalCost).toBe(0);
+    });
+
+    it('any other move is priced as without levels', () => {
+        const out = { ...step, destinationRegion: 'X' };
+        expect(getBaseCost(out, loopState)).toBe(getBaseCost(out, {}));
+        expect(getBaseCost(out, loopState)).toBeGreaterThan(0);
+    });
+});
