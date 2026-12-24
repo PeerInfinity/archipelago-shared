@@ -299,6 +299,9 @@ export function writeCostsByClass(rawCosts, {
  *        `xpEffect`, plus written to `defaultRegionXpEffect` at the
  *        block root for fallback.
  * @param {string} [args.sourceFileName=null] — recorded in metadata
+ * @param {(planner: CostPlanner) => void} [args.preparePlanner=null] — called
+ *        once, with the sphere log loaded and nothing planned yet: a caller that
+ *        can read the world's access rules changes how ways are found here
  * @returns {Object} cost data (version, generatedAt, generatedFrom, regions,
  *                   locations, defaultRegionCost, defaultLocationCost,
  *                   defaultRegionXpEffect)
@@ -313,6 +316,7 @@ export function generateLoopCosts({
     defaultLocationCost = DEFAULT_LOCATION_COST,
     regionXpEffect = DEFAULT_REGION_XP_EFFECT,
     sourceFileName = null,
+    preparePlanner = null,
 } = {}) {
     if (!rulesJson || typeof rulesJson !== 'object') {
         throw new Error('generateLoopCosts: rulesJson required');
@@ -340,6 +344,7 @@ export function generateLoopCosts({
         manaPerItem,
     });
     planner.loadSphereLog(sphereLog);
+    preparePlanner?.(planner);
     planner.planAll();
 
     const raw = planner.getCostData();

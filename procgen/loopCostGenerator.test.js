@@ -80,6 +80,20 @@ describe('loopCostGenerator — the block shape', () => {
         const costs = generateLoopCosts({ rulesJson: rules, sphereLog: [] });
         expect(costs.regions.Start).toEqual({ moveCost: 0, xpEffect: 'cost' });
     });
+
+    it('hands the loaded planner to preparePlanner once, before anything is planned', () => {
+        const rules = makeRules({
+            Menu: { exits: [{ name: 'to_a', connected_region: 'A' }], locations: [] },
+            A: { exits: [], locations: [loc('Loc1')] },
+        }, 'Menu');
+        const seen = [];
+        generateLoopCosts({
+            rulesJson: rules,
+            sphereLog: [stateUpdate(0, ['Loc1'])],
+            preparePlanner: (planner) => seen.push([planner.isLoaded(), planner.getTotalEntries(), planner.getPlannedSteps().length]),
+        });
+        expect(seen).toEqual([[true, 1, 0]]);
+    });
 });
 
 /**
