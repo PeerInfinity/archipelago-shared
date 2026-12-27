@@ -310,7 +310,7 @@ export function analyzeQueue(actionQueue, loopState, gameState) {
       visit = recorded;
       before = { mana: currentMana, totalCost, costLeftOut };
     }
-    const endsVisit = visit !== null && (i + 1 === actionQueue.length || recordedVisitOf(actionQueue[i + 1]) !== visit);
+    const endsVisit = visit !== null && recordedVisitOf(actionQueue[i + 1]) !== visit;
     if (endsVisit) costLeftOut = before.costLeftOut;
 
     // Mana after action: always deduct full cost so downstream values are stable
