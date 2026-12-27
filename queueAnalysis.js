@@ -224,6 +224,7 @@ export function manaColorClass(remaining, max) {
  * @property {number} levelDiscount - XP level reduction
  * @property {number} finalCost - Actual mana cost
  * @property {boolean} unpriced - Its cost isn't known beforehand: the zeros here are left out of the sums, not a price
+ * @property {boolean} costLeftOut - An `unpriced` entry comes before this one, so less mana is left here than the numbers say
  * @property {number} manaBeforeAction - Mana before this action
  * @property {number} manaAfterAction - Mana after this action (predicted)
  * @property {number} predictedTime - Predicted real time in seconds
@@ -237,6 +238,7 @@ export function manaColorClass(remaining, max) {
  * @typedef {Object} QueueAnalysis
  * @property {ActionAnalysis[]} entries - Analysis for each action
  * @property {number} totalCost - Sum of all action costs
+ * @property {boolean} costLeftOut - Some entry is `unpriced`: the loop costs more than `totalCost` and leaves less than `finalMana`
  * @property {number} finalMana - Predicted mana after all actions
  * @property {number} startingMana - Mana at start of analysis
  * @property {number} maxMana - Maximum mana capacity
@@ -256,6 +258,7 @@ export function analyzeQueue(actionQueue, loopState, gameState) {
     return {
       entries: [],
       totalCost: 0,
+      costLeftOut: false,
       finalMana: 0,
       startingMana: 0,
       maxMana: 100,
@@ -270,6 +273,7 @@ export function analyzeQueue(actionQueue, loopState, gameState) {
   let totalCost = 0;
   const entries = [];
   const walkPriceOf = loopState.walkPrices?.();
+  let costLeftOut = false;
 
   // Determine active action
   const currentActionIndex = loopState.currentActionIndex || 0;
@@ -322,6 +326,7 @@ export function analyzeQueue(actionQueue, loopState, gameState) {
       itemPenalties: costData.itemPenalties,
       finalCost: costData.finalCost,
       unpriced: costData.unpriced === true,
+      costLeftOut,
 
       // Mana tracking
       manaBeforeAction,
@@ -337,11 +342,13 @@ export function analyzeQueue(actionQueue, loopState, gameState) {
       isCompleted: action.completed || false,
       progress: action.progress || 0,
     });
+    if (costData.unpriced) costLeftOut = true;
   }
 
   return {
     entries,
     totalCost,
+    costLeftOut,
     finalMana: currentMana,
     startingMana,
     maxMana,
