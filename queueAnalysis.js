@@ -97,9 +97,14 @@ export function getBaseCost(action, loopState) {
  * @param {Object} loopState - The loop state for XP data
  * @param {(action: Object) => {base: number, cost: number}|null} [walkPriceOf] - what an entry's walk costs in a room that is paid by
  *   the step (`loopState.walkPrices`, asked once for a whole queue)
- * @returns {Object} Cost breakdown: { baseCost, levelDiscount, itemPenalties, finalCost, level }
+ * @returns {Object} Cost breakdown: { baseCost, levelDiscount, itemPenalties, finalCost, level }; `unpriced: true` with zeros for an
+ *   Explore whose cost isn't known beforehand (`loopState.hasNoPrice`)
  */
 export function calculateActionCost(action, loopState, walkPriceOf = loopState?.walkPrices?.()) {
+  if (loopState?.hasNoPrice?.(action) === true) {
+    return { baseCost: 0, levelDiscount: 0, itemPenalties: [], finalCost: 0, unpriced: true,
+      level: loopState.getRegionXP(action.sourceRegion)?.level || 0 };
+  }
   const walk = walkPriceOf?.(action);
   if (walk) {
     return { baseCost: walk.base, levelDiscount: walk.base - walk.cost, itemPenalties: [], finalCost: walk.cost,
@@ -218,6 +223,7 @@ export function manaColorClass(remaining, max) {
  * @property {number} baseCost - Base mana cost
  * @property {number} levelDiscount - XP level reduction
  * @property {number} finalCost - Actual mana cost
+ * @property {boolean} unpriced - Its cost isn't known beforehand: the zeros here are left out of the sums, not a price
  * @property {number} manaBeforeAction - Mana before this action
  * @property {number} manaAfterAction - Mana after this action (predicted)
  * @property {number} predictedTime - Predicted real time in seconds
@@ -315,6 +321,7 @@ export function analyzeQueue(actionQueue, loopState, gameState) {
       level: costData.level,
       itemPenalties: costData.itemPenalties,
       finalCost: costData.finalCost,
+      unpriced: costData.unpriced === true,
 
       // Mana tracking
       manaBeforeAction,
