@@ -237,7 +237,7 @@ export function manaColorClass(remaining, max) {
 /**
  * @typedef {Object} QueueAnalysis
  * @property {ActionAnalysis[]} entries - Analysis for each action
- * @property {number} totalCost - Sum of all action costs
+ * @property {number} totalCost - Sum of all action costs; a measured recording counts as a whole, by what it did
  * @property {boolean} costLeftOut - Some entry is `unpriced`: the loop costs more than `totalCost` and leaves less than `finalMana`
  * @property {number} finalMana - Predicted mana after all actions
  * @property {number} startingMana - Mana at start of analysis
@@ -274,6 +274,11 @@ export function analyzeQueue(actionQueue, loopState, gameState) {
   const entries = [];
   const walkPriceOf = loopState.walkPrices?.();
   let costLeftOut = false;
+  // A block that plays a recording, once measured: its rows have the listed prices, and behind its last one everything goes on
+  // from what the recording did to the mana.
+  const recordedVisitOf = loopState.recordedVisits?.() ?? (() => null);
+  let visit = null;
+  let before = null; // the sums where that visit begins
 
   // Determine active action
   const currentActionIndex = loopState.currentActionIndex || 0;
@@ -300,10 +305,18 @@ export function analyzeQueue(actionQueue, loopState, gameState) {
       status = 'active';
     }
 
-    // Mana after action: always deduct full cost so downstream values are stable
-    const manaAfterAction = manaBeforeAction - costData.finalCost;
+    const recorded = recordedVisitOf(action);
+    if (recorded !== visit) {
+      visit = recorded;
+      before = { mana: currentMana, totalCost, costLeftOut };
+    }
+    const endsVisit = visit !== null && (i + 1 === actionQueue.length || recordedVisitOf(actionQueue[i + 1]) !== visit);
+    if (endsVisit) costLeftOut = before.costLeftOut;
 
-    totalCost += costData.finalCost;
+    // Mana after action: always deduct full cost so downstream values are stable
+    const manaAfterAction = endsVisit ? before.mana + visit.net : manaBeforeAction - costData.finalCost;
+
+    totalCost = endsVisit ? before.totalCost - visit.net : totalCost + costData.finalCost;
     currentMana = manaAfterAction;
 
     // Calculate predicted time
@@ -342,7 +355,7 @@ export function analyzeQueue(actionQueue, loopState, gameState) {
       isCompleted: action.completed || false,
       progress: action.progress || 0,
     });
-    if (costData.unpriced) costLeftOut = true;
+    if (costData.unpriced && !endsVisit) costLeftOut = true;
   }
 
   return {

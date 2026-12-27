@@ -25,7 +25,7 @@ vi.mock('../loops/index.js', () => ({
   }),
 }));
 
-const { getBaseCost, calculateActionCost, BASE_COSTS } = await import('./queueAnalysis.js');
+const { analyzeQueue, getBaseCost, calculateActionCost, BASE_COSTS } = await import('./queueAnalysis.js');
 const {
   DEFAULT_EXPLORE_MULTIPLIER, DEFAULT_LOCATION_COST, DEFAULT_REGION_COST, START_REGION_MOVE_COST,
 } = await import('./procgen/loopCostGenerator.js');
@@ -153,4 +153,36 @@ describe('queueAnalysis — a step between two parts of one level', () => {
         expect(getBaseCost(out, loopState)).toBe(getBaseCost(out, {}));
         expect(getBaseCost(out, loopState)).toBeGreaterThan(0);
     });
+});
+
+describe('queueAnalysis — a block that plays a measured recording', () => {
+  const act = (visit, cost, more = {}) => ({ type: 'x', visit, cost, ...more });
+  const run = (queue) => {
+    const visits = { r: { net: -34 }, gain: { net: 10 } };
+    return analyzeQueue(queue, {
+      getRegionXP: () => ({ level: 0 }), hasNoPrice: (a) => a.unknown === true, walkPrices: () => (a) => ({ base: a.cost, cost: a.cost }),
+      recordedVisits: () => (a) => visits[a?.visit] ?? null,
+    }, { maxMana: 100 });
+  };
+  const left = (a) => a.entries.map((e) => `${e.costLeftOut ? '<' : ''}${e.manaAfterAction}`);
+
+  it('keeps its listed prices, and behind its last row everything goes on from what it did', () => {
+    const a = run([act('', 6), act('r', 20), act('r', 30), act('', 16)]);
+    expect([a.entries.map((e) => e.finalCost), left(a), a.totalCost, a.finalMana]).toEqual([[6, 20, 30, 16], ['94', '74', '60', '44'], 56, 44]);
+    expect(a.entries[3].manaBeforeAction).toBe(60);
+  });
+  it('one that wins mana, as the last block', () => {
+    const a = run([act('', 6), act('gain', 20)]);
+    expect([left(a), a.totalCost, a.finalMana]).toEqual([['94', '104'], -4, 104]);
+  });
+  it('two of them, one behind the other', () => expect(left(run([act('r', 5), act('gain', 5), act('gain', 5)]))).toEqual(['66', '61', '76']));
+  it('an Explore without a price inside it: "<" only on its own rows, for its cost is measured with it', () => {
+    const a = run([act('r', 0, { unknown: true }), act('r', 9), act('r', 9), act('', 1)]);
+    expect([left(a), a.costLeftOut]).toEqual([['100', '<91', '66', '65'], false]);
+    expect(run([act('r', 9), act('r', 0, { unknown: true })]).costLeftOut).toBe(false);
+  });
+  it('one before it stays left out', () => {
+    const a = run([act('', 0, { unknown: true }), act('r', 9), act('', 1)]);
+    expect([left(a), a.costLeftOut]).toEqual([['100', '<66', '<65'], true]);
+  });
 });
