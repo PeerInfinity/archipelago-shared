@@ -10,7 +10,7 @@
  *
  * State values (open string enum so loop-mode states can extend later):
  *   - 'wrong-substrate'      — current region uses a different substrate
- *   - 'no-active-substrate'  — current region has no procgen substrate
+ *   - 'no-active-substrate'  — no game has the player (the menu, or a region that belongs to no game)
  *
  * Inputs / API:
  *
@@ -28,6 +28,9 @@
  *
  *   overlay.setVisible(true|false);
  */
+
+/** What a covered game says when no other game has the player. */
+export const NOT_IN_THIS_GAME = 'You aren\'t in one of this game\'s regions.';
 
 export class SubstrateInactiveOverlay {
     constructor({ onActivateSubstrate, onActivateLoops } = {}) {
@@ -110,7 +113,7 @@ export class SubstrateInactiveOverlay {
             this._message.textContent = `Currently playing ${label}.`;
         } else {
             // 'no-active-substrate' (also the fallback for unknown states)
-            this._message.textContent = 'No procgen substrate is active for the current region.';
+            this._message.textContent = NOT_IN_THIS_GAME;
         }
 
         // Buttons: clear, then re-append in order.

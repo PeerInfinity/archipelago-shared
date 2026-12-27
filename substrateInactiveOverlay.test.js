@@ -144,7 +144,7 @@ describe('SubstrateInactiveOverlay', () => {
 
         it('shows the no-active-substrate message', () => {
             expect(overlay._message.textContent).toBe(
-                'No procgen substrate is active for the current region.',
+                'You aren\'t in one of this game\'s regions.',
             );
         });
 
