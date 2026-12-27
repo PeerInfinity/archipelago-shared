@@ -95,9 +95,16 @@ export function getBaseCost(action, loopState) {
  * Calculate the mana cost of an action
  * @param {Object} action - The action to calculate cost for
  * @param {Object} loopState - The loop state for XP data
+ * @param {(action: Object) => {base: number, cost: number}|null} [walkPriceOf] - what an entry's walk costs in a room that is paid by
+ *   the step (`loopState.walkPrices`, asked once for a whole queue)
  * @returns {Object} Cost breakdown: { baseCost, levelDiscount, itemPenalties, finalCost, level }
  */
-export function calculateActionCost(action, loopState) {
+export function calculateActionCost(action, loopState, walkPriceOf = loopState?.walkPrices?.()) {
+  const walk = walkPriceOf?.(action);
+  if (walk) {
+    return { baseCost: walk.base, levelDiscount: walk.base - walk.cost, itemPenalties: [], finalCost: walk.cost,
+      level: loopState.getRegionXP(action.sourceRegion)?.level || 0 };
+  }
   const baseCost = getBaseCost(action, loopState);
 
   let levelDiscount = 0;
@@ -256,6 +263,7 @@ export function analyzeQueue(actionQueue, loopState, gameState) {
   let currentMana = startingMana;
   let totalCost = 0;
   const entries = [];
+  const walkPriceOf = loopState.walkPrices?.();
 
   // Determine active action
   const currentActionIndex = loopState.currentActionIndex || 0;
@@ -265,7 +273,7 @@ export function analyzeQueue(actionQueue, loopState, gameState) {
     const action = actionQueue[i];
 
     // Calculate cost breakdown
-    const costData = calculateActionCost(action, loopState);
+    const costData = calculateActionCost(action, loopState, walkPriceOf);
 
     // Get description
     const description = getActionDescription(action);
