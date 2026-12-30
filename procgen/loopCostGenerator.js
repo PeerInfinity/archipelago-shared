@@ -62,6 +62,7 @@ import {
     DEFAULT_MANA_PER_ITEM,
     START_REGION_MOVE_COST,
 } from './loopCostDefaults.js';
+import { isMenuRegion } from './menuRegion.js';
 
 const DEFAULT_PLAYER_ID = '1';
 
@@ -200,13 +201,13 @@ function normalizeRegionXpEffect(effect) {
  *            passes the world's own `loop_costs`; the Loops panel's Generate
  *            Costs passes the block it holds).
  *
- * The START region is `{moveCost: START_REGION_MOVE_COST, xpEffect}` whatever
+ * The MENU (a start region called "Menu", `menuRegion.js`) is `{moveCost: START_REGION_MOVE_COST, xpEffect}` whatever
  * its class, unless it is SUMMARY (then the drain, as before). That zero is not
- * a PRICE, it is the rule that leaving the start region is free — which is why
+ * a PRICE, it is the rule that leaving the menu is free — which is why
  * it is a NAMED constant shared with the four host sites that price a move
  * (⚖ 2026-09-06, model (A)), and why since M1b the host applies the rule itself
- * rather than trusting the block to carry it. A NATIVE start region needs the
- * entry too. In practice the start region is `Menu`, which has no substrate.
+ * rather than trusting the block to carry it. A NATIVE menu needs the
+ * entry too. A start with another name is written like any region of its class.
  *
  * @param {Object} rawCosts        the planner's `getCostData()`
  * @param {Object} args
@@ -236,7 +237,7 @@ export function writeCostsByClass(rawCosts, {
             if (own && typeof own === 'object') out.regions[regionName] = structuredClone(own);
             continue;
         }
-        if (regionName === startRegion && cls !== REGION_CLASS.SUMMARY) {
+        if (regionName === startRegion && isMenuRegion(regionName) && cls !== REGION_CLASS.SUMMARY) {
             out.regions[regionName] = { moveCost: START_REGION_MOVE_COST, xpEffect };
             continue;
         }

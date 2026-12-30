@@ -26,6 +26,7 @@ import {
     DEFAULT_LOCATION_COST,
     DEFAULT_TIME_DRAIN_PER_SECOND,
     START_REGION_MOVE_COST,
+    DEFAULT_STARTING_MAX_MANA,
     _internal,
 } from './loopCostGenerator.js';
 import { substrateRegistry } from './substrateRegistry.js';
@@ -73,12 +74,35 @@ describe('loopCostGenerator — the block shape', () => {
         expect(costs.regions.Menu.moveCost).toBe(0); // start region is free
     });
 
-    it('start region always has moveCost 0', () => {
+    it('the menu always has moveCost 0', () => {
         const rules = makeRules({
-            Start: { exits: [], locations: [] },
-        }, 'Start');
+            Menu: { exits: [], locations: [] },
+        }, 'Menu');
         const costs = generateLoopCosts({ rulesJson: rules, sphereLog: [] });
-        expect(costs.regions.Start).toEqual({ moveCost: 0, xpEffect: 'cost' });
+        expect(costs.regions.Menu).toEqual({ moveCost: 0, xpEffect: 'cost' });
+    });
+
+    /** The same world twice: the first room is called "Menu", or "Entry". */
+    const twoRooms = (start) => makeRules({
+        [start]: { exits: [{ name: 'to_a', connected_region: 'A' }], locations: [loc('Here')] },
+        A: { exits: [], locations: [loc('Loc1')] },
+    }, start);
+
+    it('a start with another name is priced like a region of the way, and what comes after it with what is left', () => {
+        const log = [stateUpdate(0, ['Loc1'])];
+        const menu = generateLoopCosts({ rulesJson: twoRooms('Menu'), sphereLog: log });
+        const entry = generateLoopCosts({ rulesJson: twoRooms('Entry'), sphereLog: log });
+        expect(menu.regions.Menu.moveCost).toBe(0);
+        // Two regions of the way have no price yet: half the mana, split between them.
+        expect(entry.regions.Entry.moveCost).toBe(Math.floor(DEFAULT_STARTING_MAX_MANA / 2 / 2));
+        expect(entry.regions.A.moveCost).toBe(Math.floor((DEFAULT_STARTING_MAX_MANA - entry.regions.Entry.moveCost) / 2));
+        expect(entry.regions.A.moveCost).toBeLessThan(menu.regions.A.moveCost);
+    });
+
+    it('a start with another name that no way leaves gets the default price, and its unplanned checks twice that', () => {
+        const costs = generateLoopCosts({ rulesJson: twoRooms('Entry'), sphereLog: [] });
+        expect(costs.regions.Entry.moveCost).toBe(DEFAULT_REGION_COST);
+        expect(costs.locations.Here).toBe(2 * DEFAULT_REGION_COST);
     });
 
     it('hands the loaded planner to preparePlanner once, before anything is planned', () => {
@@ -119,12 +143,12 @@ describe('loopCostDefaults — START_REGION_MOVE_COST', () => {
         expect(START_REGION_MOVE_COST).toBe(defaults.START_REGION_MOVE_COST);
     });
 
-    it('is the number the PLANNER writes for the start region', () => {
+    it('is the number the PLANNER writes for the menu', () => {
         const rules = makeRules({
-            Start: { exits: [], locations: [] },
-        }, 'Start');
+            Menu: { exits: [], locations: [] },
+        }, 'Menu');
         const costs = generateLoopCosts({ rulesJson: rules, sphereLog: [] });
-        expect(costs.regions.Start.moveCost).toBe(START_REGION_MOVE_COST);
+        expect(costs.regions.Menu.moveCost).toBe(START_REGION_MOVE_COST);
     });
 });
 

@@ -32,8 +32,9 @@
  *   4. DEFAULTS — regions the sphere log never reached flood-fill from their
  *      highest costed neighbour; locations get their region's cost ×
  *      DEFAULT_EXPLORE_MULTIPLIER.
- * A move costs the SOURCE region's moveCost, so leaving the start region
- * (moveCost 0) is always free. Items received raise maxMana for later loops.
+ * A move costs the SOURCE region's moveCost. Leaving the MENU is free by rule
+ * (moveCost 0); a start with another name (`menuRegion.js`) is priced like any
+ * region of a way, the first time a way leaves it (`_priceStart`). Items received raise maxMana for later loops.
  *
  * ── ⛓ THE TOPOLOGY IS THE SEAM ────────────────────────────────────────
  *
@@ -74,6 +75,7 @@ import {
   DEFAULT_STARTING_MAX_MANA,
   START_REGION_MOVE_COST,
 } from './loopCostDefaults.js';
+import { isMenuRegion } from './menuRegion.js';
 
 /**
  * @typedef {Object} CostTopologyRegion
@@ -298,13 +300,16 @@ export class SimulatedState {
       });
     }
 
-    // Start region: free by rule, fully explored. ⚖ 2026-09-06 — the zero the
-    // planner WRITES and the zero the runtime CHARGES for a move out of a start
-    // region are one rule, so they are one name: `START_REGION_MOVE_COST`.
+    // Start region: fully explored, and free by rule when it is the MENU (a start with another name gets its
+    // price in `_priceStart`). ⚖ 2026-09-06 — the zero the
+    // planner WRITES and the zero the runtime CHARGES for a move out of the
+    // menu are one rule, so they are one name: `START_REGION_MOVE_COST`.
     // (Writer and readers sharing the constant is why `check-loop-costs-one-model`
-    // cannot drift away from `_calculateActionCost` on the start region.)
+    // cannot drift away from `_calculateActionCost` on the menu.)
     if (startRegion) {
-      this.assignedRegionCosts.set(startRegion, { moveCost: START_REGION_MOVE_COST });
+      if (isMenuRegion(startRegion)) {
+        this.assignedRegionCosts.set(startRegion, { moveCost: START_REGION_MOVE_COST });
+      }
       this._markFullyExplored(startRegion);
     }
   }
@@ -997,6 +1002,25 @@ export class CostPlanner {
     this._pendingCostAssignments = [];
   }
 
+  /**
+   * Price a start region that is no menu, as any region of a way is priced:
+   * before the first way that leaves it, out of the mana this loop has. A menu
+   * already holds its 0, a start nothing leaves gets the defaults' price, and
+   * `verify` mode reads the block it was given.
+   */
+  _priceStart(mana, costAssignments) {
+    const regions = this._currentPath.steps.map((step) => step.region);
+    const start = regions[0];
+    if (this._mode === 'verify' || regions.length < 2 || this._simState.getRegionCost(start) !== null) return;
+    const uncosted = regions.filter((region) => this._simState.getRegionCost(region) === null).length;
+    const cost = Math.max(1, Math.floor(mana / 2 / uncosted));
+    this._simState.assignedRegionCosts.set(start, { moveCost: cost });
+    costAssignments.push({
+      type: 'region', name: start, cost,
+      formula: `max(1, floor(${fmtNum(mana)} / 2 / ${uncosted})) = ${cost}`,
+    });
+  }
+
   // =========================================================================
   // Explore loop: discover locations/exits in a region
   // =========================================================================
@@ -1011,6 +1035,8 @@ export class CostPlanner {
     let manaRemaining = this._simState.currentMana;
     const queue = [];
     const xpGained = {};
+
+    this._priceStart(manaRemaining, costAssignments);
 
     // Traverse path to reach the explore region.
     // Move cost = SOURCE region's moveCost (discounted by source's level).
@@ -1178,6 +1204,8 @@ export class CostPlanner {
     let manaRemaining = this._simState.currentMana;
     const queue = [];
     const xpGained = {};
+
+    this._priceStart(manaRemaining, costAssignments);
 
     // Traverse path to target region.
     // Move cost = SOURCE region's moveCost.
