@@ -48,9 +48,10 @@ export const BASE_COSTS = {
 /**
  * Get base cost for an action, using costDataManager when available.
  *
- * ⚖ 2026-09-06, model (A) — **THE START-REGION MOVE IS FREE BY RULE**, and the
+ * ⚖ 2026-09-06, model (A) — **LEAVING THE MENU IS FREE BY RULE** (a start
+ * called "Menu": `menuRegion.js`, ⚖ the maintainer 2026-12-30), and the
  * rule is tested BEFORE either branch below because it holds in both: whatever
- * the loaded block says for the start region, and whatever the fallback table
+ * the loaded block says for the menu, and whatever the fallback table
  * says when no block is loaded. This is the DISPLAY half of the rule
  * `loopState._calculateActionCost` charges by — the two must not disagree about
  * a number, and they share `START_REGION_MOVE_COST` so they cannot.
@@ -59,14 +60,14 @@ export const BASE_COSTS = {
  * mock predating the rule) simply prices the move as before.
  *
  * @param {Object} action - The action to calculate cost for
- * @param {Object} [loopState] - The loop state, for `isStartRegion`
+ * @param {Object} [loopState] - The loop state, for `leavesFree`
  * @returns {number} Base mana cost
  */
 export function getBaseCost(action, loopState) {
   // A step between two parts of one level, played as one block: free.
   if (loopState?.isInnerMove?.(action) === true) return 0;
   if (action?.type === 'regionMove'
-      && loopState?.isStartRegion?.(action.sourceRegion) === true) {
+      && loopState?.leavesFree?.(action.sourceRegion) === true) {
     return START_REGION_MOVE_COST;
   }
 

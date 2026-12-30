@@ -8,7 +8,7 @@
  * whose SOURCE is a start region is free, in BOTH the loaded-block branch and
  * the no-block fallback.
  *
- * ⚠ `isStartRegion` is duck-typed off the loop state, so the last row here is
+ * ⚠ `leavesFree` is duck-typed off the loop state, so the last row here is
  * the one that matters for old callers: a loop state that has never heard of the
  * rule must price a move exactly as before.
  */
@@ -33,11 +33,11 @@ const { LoopState } = await import('../loops/loopState.js');
 
 /** A loop state that knows the rule; 'Menu' is the start region, as in every preset. */
 const loopStateWithRule = {
-  isStartRegion: (region) => region === 'Menu',
+  leavesFree: (region) => region === 'Menu',
   getRegionXP: () => ({ level: 0, xp: 0 }),
 };
 
-/** A loop state predating the rule — no `isStartRegion` at all. */
+/** A loop state predating the rule — no `leavesFree` at all. */
 const loopStateWithoutRule = {
   getRegionXP: () => ({ level: 0, xp: 0 }),
 };
@@ -85,7 +85,7 @@ describe('queueAnalysis — the start-region move is free by rule', () => {
     expect(paid.finalCost).toBe(50);
   });
 
-  it('prices exactly as before for a loop state that has no isStartRegion', () => {
+  it('prices exactly as before for a loop state that has no leavesFree', () => {
     expect(getBaseCost(move('Menu'), loopStateWithoutRule)).toBe(50);
     expect(getBaseCost(move('Menu'), undefined)).toBe(50);
   });

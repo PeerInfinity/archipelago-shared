@@ -44,7 +44,9 @@ export const DEFAULT_REGION_COST = 50;
 export const DEFAULT_LOCATION_COST = 10;
 
 /**
- * What a `regionMove` costs when its SOURCE is a START region — the Menu hop.
+ * What a `regionMove` costs when its SOURCE is the MENU — the start region, when
+ * it is called "Menu" (`menuRegion.js`; ⚖ the maintainer 2026-12-30: leaving a
+ * start with another name costs like leaving any other region).
  *
  * ⚖ user ruling 2026-09-06, model (A): *"advancing from the Menu costs no
  * mana"*. The zero is a **RULE, not a price**: it holds whatever the loaded
@@ -62,13 +64,12 @@ export const DEFAULT_LOCATION_COST = 10;
  *    `loopState._calculateActionCost` (the one that CHARGES), and the three
  *    display estimates (`shared/queueAnalysis.getBaseCost`,
  *    `loopUI._estimateActionCost`, `loopBlockBuilder`'s per-exit cost label).
- *    Each asks `loopState.isStartRegion(sourceRegion)` and answers this.
+ *    Each asks `loopState.leavesFree(sourceRegion)` and answers this.
  *
  * ⛔ The rule is about a `regionMove` ONLY. An `explore` (`customAction`) in a
  * start region is priced as ever — the block builder hides Explore for start
  * regions, so the corpus has no such action, and a location check in a start
- * region likewise stays priced as today (no start region in the corpus has
- * one). ⛔ It does not reach the SUMMARY branch either: a summary substrate is
+ * region likewise stays priced as today. ⛔ It does not reach the SUMMARY branch either: a summary substrate is
  * priced by TIME and states its own costs explicitly, which is the runtime's
  * own rule and not this one.
  */
